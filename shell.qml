@@ -110,6 +110,7 @@ Scope {
           return isHorizontal ? "right" : "top"
         }
         property Item fallbackAnchor: null
+        property var workspaceAnchor: null
         property Item brightnessAnchor: null
         property Item volumeAnchor: null
         property Item networkAnchor: null
@@ -268,6 +269,8 @@ Scope {
                   anchors.right: modelData === "right" ? parent.right : undefined
                   anchors.verticalCenter: parent.verticalCenter
                   sourceComponent: horizontalWorkspaces
+                  onLoaded: if (item) barWindow.workspaceAnchor = item
+                  onStatusChanged: if (status !== Loader.Ready && barWindow.workspaceAnchor === item) barWindow.workspaceAnchor = null
                 }
 
                 Loader {
@@ -304,6 +307,8 @@ Scope {
                   anchors.bottom: modelData === "bottom" ? parent.bottom : undefined
                   anchors.horizontalCenter: parent.horizontalCenter
                   sourceComponent: verticalWorkspaces
+                  onLoaded: if (item) barWindow.workspaceAnchor = item
+                  onStatusChanged: if (status !== Loader.Ready && barWindow.workspaceAnchor === item) barWindow.workspaceAnchor = null
                 }
 
                 Loader {

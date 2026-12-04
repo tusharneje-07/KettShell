@@ -13,10 +13,45 @@ PopupWindow {
   property int margin: 6
   property int contentWidth: 360
   property int contentHeight: 460
+  property var workspaceAnchor: null
 
-  default property alias contentItem: contentHolder.data
+  default property alias contentItem: contentSurface.data
 
-  readonly property bool showing: open || contentHolder.opacity > 0
+  readonly property bool genieEnabled: Settings.ui.genie
+  readonly property var workspaceIndicator: {
+    if (!root.workspaceAnchor) return null
+    return root.workspaceAnchor.activeItem || null
+  }
+  readonly property int genieDirection: {
+    if (!root.barWindow) return 0
+    if (root.barWindow.barLocation === "bottom") return 1
+    if (root.barWindow.barLocation === "left") return 2
+    if (root.barWindow.barLocation === "right") return 3
+    return 0
+  }
+  readonly property real genieOriginX: {
+    if (!root.workspaceIndicator || !root.barWindow || !root.barWindow.contentItem) return root.contentWidth / 2
+    let point = root.barWindow.contentItem.mapFromItem(
+      root.workspaceIndicator,
+      root.workspaceIndicator.width / 2,
+      root.workspaceIndicator.height / 2
+    )
+    return point.x - popupAnchor.rect.x
+  }
+  readonly property real genieOriginY: {
+    if (!root.workspaceIndicator || !root.barWindow || !root.barWindow.contentItem) return 0
+    let point = root.barWindow.contentItem.mapFromItem(
+      root.workspaceIndicator,
+      root.workspaceIndicator.width / 2,
+      root.workspaceIndicator.height / 2
+    )
+    return point.y - popupAnchor.rect.y
+  }
+
+  property real genieProgress: open ? 1 : 0
+  property bool genieRunning: false
+  property bool genieHasOpened: false
+  readonly property bool showing: open || genieRunning
 
   visible: showing
   color: Colors.transparent
@@ -43,6 +78,15 @@ PopupWindow {
   }
 
   onOpenChanged: {
+    if (!open && !root.genieHasOpened) {
+      root.genieProgress = 0
+      return
+    }
+    if (open) root.genieHasOpened = true
+    root.genieRunning = true
+    root.genieProgress = open ? 0 : 1
+    genieAnimation.restart()
+
     if (open) {
       // ensure Hyprland gives keyboard focus to the popup even when
       // the cursor is already inside the popup at open time
@@ -52,6 +96,16 @@ PopupWindow {
         contentHolder.forceActiveFocus()
       })
     }
+  }
+
+  NumberAnimation {
+    id: genieAnimation
+    target: root
+    property: "genieProgress"
+    to: root.open ? 1 : 0
+    duration: root.genieEnabled ? 420 : 0
+    easing.type: Easing.InOutCubic
+    onStopped: root.genieRunning = false
   }
 
   // when the popup window actually maps, re-prime the grab and Qt focus
@@ -91,26 +145,33 @@ PopupWindow {
     id: contentHolder
     width: root.implicitWidth
     height: root.implicitHeight
-    y: root.open ? 0 : -8
-    opacity: root.open ? 1 : 0
-    clip: true
-    // genie — when Settings.ui.genie false, behaves like normal (no distort)
-    transform: Scale {
-      id: genieScale
-      origin.x: contentHolder.width * 0.88
-      origin.y: 0
-      xScale: Settings.ui.genie ? (root.open ? 1 : 0.22) : 1
-      yScale: Settings.ui.genie ? (root.open ? 1 : 0.58) : 1
-      Behavior on xScale { NumberAnimation { duration: Settings.ui.genie ? 280 : 0; easing.type: Easing.InOutCubic } }
-      Behavior on yScale { NumberAnimation { duration: Settings.ui.genie ? 280 : 0; easing.type: Easing.InOutCubic } }
+    focus: true
+
+    Item {
+      id: contentSurface
+      anchors.fill: parent
     }
 
-    Behavior on y {
-      NumberAnimation { duration: Settings.ui.genie ? 220 : 150; easing.type: Easing.OutCubic }
+    ShaderEffectSource {
+      id: genieSource
+      sourceItem: contentSurface
+      hideSource: root.genieEnabled && root.genieRunning
+      live: true
+      recursive: false
+      smooth: true
+      textureSize: Qt.size(contentSurface.width, contentSurface.height)
     }
 
-    Behavior on opacity {
-      NumberAnimation { duration: Settings.ui.genie ? 200 : 120; easing.type: Easing.OutCubic }
+    ShaderEffect {
+      id: genieEffect
+      anchors.fill: contentSurface
+      visible: root.genieEnabled && root.genieRunning
+      property var source: genieSource
+      property real progress: root.genieProgress
+      property real originX: root.genieOriginX / Math.max(1, root.contentWidth)
+      property real originY: root.genieOriginY / Math.max(1, root.contentHeight)
+      property real direction: root.genieDirection
+      fragmentShader: "genie.frag.qsb"
     }
   }
 }
